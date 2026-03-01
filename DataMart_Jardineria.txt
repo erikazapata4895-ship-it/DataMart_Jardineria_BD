@@ -1,0 +1,961 @@
+USE [DataMart_Jardineria]
+GO
+/****** Object:  Table [dbo].[Dim_Producto]    Script Date: 28/02/2026 23:16:46 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Dim_Producto](
+	[SK_Producto] [int] IDENTITY(1,1) NOT NULL,
+	[ID_Producto_Original] [varchar](15) NOT NULL,
+	[Nombre_Producto] [varchar](70) NOT NULL,
+	[Proveedor] [varchar](50) NULL,
+	[Dimensiones] [varchar](25) NULL,
+	[Precio_Venta] [numeric](15, 2) NOT NULL,
+	[Precio_Proveedor] [numeric](15, 2) NULL,
+	[SK_Categoria] [int] NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[SK_Producto] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[Dim_Categoria]    Script Date: 28/02/2026 23:16:47 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Dim_Categoria](
+	[SK_Categoria] [int] IDENTITY(1,1) NOT NULL,
+	[ID_Categoria_Original] [int] NOT NULL,
+	[Nombre_Categoria] [varchar](50) NOT NULL,
+	[Descripcion_Categoria] [text] NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[SK_Categoria] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY] TEXTIMAGE_ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[Fact_Ventas]    Script Date: 28/02/2026 23:16:47 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Fact_Ventas](
+	[SK_Venta] [bigint] IDENTITY(1,1) NOT NULL,
+	[SK_Tiempo] [int] NOT NULL,
+	[SK_Producto] [int] NOT NULL,
+	[SK_Categoria] [int] NOT NULL,
+	[SK_Cliente] [int] NOT NULL,
+	[SK_Empleado] [int] NULL,
+	[SK_Oficina] [int] NULL,
+	[ID_Pedido_Original] [int] NOT NULL,
+	[ID_Producto_Original] [varchar](15) NOT NULL,
+	[Cantidad_Vendida] [int] NOT NULL,
+	[Precio_Unitario] [numeric](15, 2) NOT NULL,
+	[Monto_Total] [numeric](15, 2) NOT NULL,
+	[Costo_Unitario] [numeric](15, 2) NULL,
+	[Margen_Bruto] [numeric](15, 2) NULL,
+	[Numero_Linea] [smallint] NOT NULL,
+	[Estado_Pedido] [varchar](15) NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[SK_Venta] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  View [dbo].[V_Producto_Mas_Vendido]    Script Date: 28/02/2026 23:16:47 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+
+-- ============================================================================
+-- PASO 5: VISTAS PARA ANÁLISIS
+-- ============================================================================
+
+-- ----------------------------------------------------------------------------
+-- VISTA: Producto más vendido
+-- ----------------------------------------------------------------------------
+CREATE VIEW [dbo].[V_Producto_Mas_Vendido]
+AS
+SELECT TOP 10
+    dp.Nombre_Producto,
+    dc.Nombre_Categoria,
+    SUM(fv.Cantidad_Vendida) AS Total_Unidades_Vendidas,
+    SUM(fv.Monto_Total) AS Total_Ventas,
+    COUNT(DISTINCT fv.ID_Pedido_Original) AS Numero_Pedidos
+FROM Fact_Ventas fv
+INNER JOIN Dim_Producto dp ON fv.SK_Producto = dp.SK_Producto
+INNER JOIN Dim_Categoria dc ON fv.SK_Categoria = dc.SK_Categoria
+GROUP BY dp.Nombre_Producto, dc.Nombre_Categoria
+ORDER BY Total_Unidades_Vendidas DESC;
+
+GO
+/****** Object:  View [dbo].[V_Categoria_Mas_Productos]    Script Date: 28/02/2026 23:16:47 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+
+-- ----------------------------------------------------------------------------
+-- VISTA: Categoría con más productos
+-- ----------------------------------------------------------------------------
+CREATE VIEW [dbo].[V_Categoria_Mas_Productos]
+AS
+SELECT 
+    dc.Nombre_Categoria,
+    COUNT(DISTINCT dp.SK_Producto) AS Total_Productos,
+    SUM(fv.Cantidad_Vendida) AS Total_Unidades_Vendidas,
+    SUM(fv.Monto_Total) AS Total_Ventas
+FROM Dim_Categoria dc
+LEFT JOIN Dim_Producto dp ON dc.SK_Categoria IN (
+    SELECT DISTINCT fv2.SK_Categoria 
+    FROM Fact_Ventas fv2 
+    WHERE fv2.SK_Producto = dp.SK_Producto
+)
+LEFT JOIN Fact_Ventas fv ON dp.SK_Producto = fv.SK_Producto
+GROUP BY dc.Nombre_Categoria
+HAVING COUNT(DISTINCT dp.SK_Producto) > 0;
+
+GO
+/****** Object:  Table [dbo].[Dim_Tiempo]    Script Date: 28/02/2026 23:16:47 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Dim_Tiempo](
+	[SK_Tiempo] [int] IDENTITY(1,1) NOT NULL,
+	[Fecha] [date] NOT NULL,
+	[Anio] [int] NOT NULL,
+	[Mes] [int] NOT NULL,
+	[Nombre_Mes] [varchar](20) NOT NULL,
+	[Trimestre] [int] NOT NULL,
+	[Dia] [int] NOT NULL,
+	[Dia_Semana] [int] NOT NULL,
+	[Nombre_Dia_Semana] [varchar](20) NOT NULL,
+	[Es_Fin_Semana] [bit] NOT NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[SK_Tiempo] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  View [dbo].[V_Anio_Mas_Ventas]    Script Date: 28/02/2026 23:16:47 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+
+-- ----------------------------------------------------------------------------
+-- VISTA: Año con más ventas
+-- ----------------------------------------------------------------------------
+CREATE VIEW [dbo].[V_Anio_Mas_Ventas]
+AS
+SELECT 
+    dt.Anio,
+    COUNT(DISTINCT fv.ID_Pedido_Original) AS Total_Pedidos,
+    SUM(fv.Cantidad_Vendida) AS Total_Unidades_Vendidas,
+    SUM(fv.Monto_Total) AS Total_Ventas,
+    AVG(fv.Monto_Total) AS Promedio_Venta,
+    SUM(fv.Margen_Bruto) AS Margen_Bruto_Total
+FROM Fact_Ventas fv
+INNER JOIN Dim_Tiempo dt ON fv.SK_Tiempo = dt.SK_Tiempo
+GROUP BY dt.Anio;
+
+GO
+/****** Object:  Table [dbo].[Dim_Cliente]    Script Date: 28/02/2026 23:16:47 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Dim_Cliente](
+	[SK_Cliente] [int] IDENTITY(1,1) NOT NULL,
+	[ID_Cliente_Original] [int] NOT NULL,
+	[Nombre_Cliente] [varchar](50) NOT NULL,
+	[Ciudad] [varchar](50) NULL,
+	[Region] [varchar](50) NULL,
+	[Pais] [varchar](50) NULL,
+	[Limite_Credito] [numeric](15, 2) NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[SK_Cliente] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[Dim_Oficina]    Script Date: 28/02/2026 23:16:47 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Dim_Oficina](
+	[SK_Oficina] [int] IDENTITY(1,1) NOT NULL,
+	[ID_Oficina_Original] [int] NOT NULL,
+	[Descripcion_Oficina] [varchar](10) NOT NULL,
+	[Ciudad] [varchar](30) NOT NULL,
+	[Pais] [varchar](50) NOT NULL,
+	[Region] [varchar](50) NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[SK_Oficina] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  View [dbo].[V_Dashboard_Ventas]    Script Date: 28/02/2026 23:16:47 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+
+-- ----------------------------------------------------------------------------
+-- VISTA: Dashboard General
+-- ----------------------------------------------------------------------------
+CREATE VIEW [dbo].[V_Dashboard_Ventas]
+AS
+SELECT 
+    dt.Anio,
+    dt.Nombre_Mes,
+    dc.Nombre_Categoria,
+    dp.Nombre_Producto,
+    dcl.Pais AS Pais_Cliente,
+    dof.Pais AS Pais_Oficina,
+    COUNT(DISTINCT fv.ID_Pedido_Original) AS Numero_Pedidos,
+    SUM(fv.Cantidad_Vendida) AS Unidades_Vendidas,
+    SUM(fv.Monto_Total) AS Total_Ventas,
+    SUM(fv.Margen_Bruto) AS Margen_Bruto
+FROM Fact_Ventas fv
+INNER JOIN Dim_Tiempo dt ON fv.SK_Tiempo = dt.SK_Tiempo
+INNER JOIN Dim_Producto dp ON fv.SK_Producto = dp.SK_Producto
+INNER JOIN Dim_Categoria dc ON fv.SK_Categoria = dc.SK_Categoria
+INNER JOIN Dim_Cliente dcl ON fv.SK_Cliente = dcl.SK_Cliente
+LEFT JOIN Dim_Oficina dof ON fv.SK_Oficina = dof.SK_Oficina
+GROUP BY 
+    dt.Anio,
+    dt.Nombre_Mes,
+    dc.Nombre_Categoria,
+    dp.Nombre_Producto,
+    dcl.Pais,
+    dof.Pais;
+
+GO
+/****** Object:  Table [dbo].[Detalle_Pedido]    Script Date: 28/02/2026 23:16:47 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Detalle_Pedido](
+	[ID_Detalle] [int] IDENTITY(1,1) NOT NULL,
+	[ID_Pedido] [int] NOT NULL,
+	[Numero_Linea] [smallint] NOT NULL,
+	[ID_Producto_Original] [varchar](15) NOT NULL,
+	[Cantidad] [int] NOT NULL,
+	[Precio_Unitario] [numeric](15, 2) NOT NULL,
+	[Costo_Unitario] [numeric](15, 2) NULL,
+	[Monto_Total]  AS ([Cantidad]*[Precio_Unitario]) PERSISTED,
+	[Margen_Bruto]  AS ([Cantidad]*[Precio_Unitario]-[Cantidad]*isnull([Costo_Unitario],(0))) PERSISTED,
+	[Estado_Pedido] [varchar](15) NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[ID_Detalle] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[Dim_Empleado]    Script Date: 28/02/2026 23:16:47 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Dim_Empleado](
+	[SK_Empleado] [int] IDENTITY(1,1) NOT NULL,
+	[ID_Empleado_Original] [int] NOT NULL,
+	[Nombre_Completo] [varchar](150) NOT NULL,
+	[Puesto] [varchar](50) NULL,
+	[Email] [varchar](100) NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[SK_Empleado] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+/****** Object:  Table [dbo].[Pagos]    Script Date: 28/02/2026 23:16:47 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+CREATE TABLE [dbo].[Pagos](
+	[ID_Pago] [int] IDENTITY(1,1) NOT NULL,
+	[ID_Pedido] [int] NOT NULL,
+	[Fecha_Pago] [datetime] NOT NULL,
+	[Metodo_Pago] [varchar](30) NOT NULL,
+	[Monto_Pagado] [numeric](15, 2) NOT NULL,
+	[Estado_Pago] [varchar](20) NOT NULL,
+	[Referencia_Transaccion] [varchar](50) NULL,
+PRIMARY KEY CLUSTERED 
+(
+	[ID_Pago] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+) ON [PRIMARY]
+GO
+SET IDENTITY_INSERT [dbo].[Detalle_Pedido] ON 
+
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (1, 1001, 1, N'30001', 2, CAST(25.00 AS Numeric(15, 2)), CAST(18.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (2, 1001, 2, N'30002', 5, CAST(8.00 AS Numeric(15, 2)), CAST(5.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (3, 1002, 1, N'30003', 3, CAST(18.00 AS Numeric(15, 2)), CAST(12.00 AS Numeric(15, 2)), N'Pendiente')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (4, 1002, 2, N'30004', 4, CAST(22.00 AS Numeric(15, 2)), CAST(15.00 AS Numeric(15, 2)), N'Pendiente')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (5, 1003, 1, N'30005', 6, CAST(12.00 AS Numeric(15, 2)), CAST(7.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (6, 1003, 2, N'30006', 1, CAST(35.00 AS Numeric(15, 2)), CAST(26.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (7, 1004, 1, N'30007', 2, CAST(28.00 AS Numeric(15, 2)), CAST(19.00 AS Numeric(15, 2)), N'Cancelado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (8, 1004, 2, N'30008', 10, CAST(6.00 AS Numeric(15, 2)), CAST(3.00 AS Numeric(15, 2)), N'Cancelado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (9, 1005, 1, N'30009', 1, CAST(120.00 AS Numeric(15, 2)), CAST(95.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (10, 1005, 2, N'30010', 4, CAST(14.00 AS Numeric(15, 2)), CAST(9.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (11, 1006, 1, N'30011', 2, CAST(30.00 AS Numeric(15, 2)), CAST(22.00 AS Numeric(15, 2)), N'Pendiente')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (12, 1006, 2, N'30012', 1, CAST(45.00 AS Numeric(15, 2)), CAST(33.00 AS Numeric(15, 2)), N'Pendiente')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (13, 1007, 1, N'30013', 3, CAST(16.00 AS Numeric(15, 2)), CAST(11.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (14, 1007, 2, N'30014', 2, CAST(10.00 AS Numeric(15, 2)), CAST(6.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (15, 1008, 1, N'30015', 1, CAST(350.00 AS Numeric(15, 2)), CAST(280.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (16, 1008, 2, N'30016', 1, CAST(190.00 AS Numeric(15, 2)), CAST(150.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (17, 1009, 1, N'30017', 5, CAST(9.00 AS Numeric(15, 2)), CAST(5.00 AS Numeric(15, 2)), N'Pendiente')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (18, 1009, 2, N'30018', 2, CAST(32.00 AS Numeric(15, 2)), CAST(24.00 AS Numeric(15, 2)), N'Pendiente')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (19, 1010, 1, N'30019', 6, CAST(11.00 AS Numeric(15, 2)), CAST(7.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (20, 1010, 2, N'30020', 3, CAST(22.00 AS Numeric(15, 2)), CAST(16.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (21, 1011, 1, N'30001', 4, CAST(25.00 AS Numeric(15, 2)), CAST(18.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (22, 1011, 2, N'30003', 2, CAST(18.00 AS Numeric(15, 2)), CAST(12.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (23, 1012, 1, N'30005', 8, CAST(12.00 AS Numeric(15, 2)), CAST(7.00 AS Numeric(15, 2)), N'Pendiente')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (24, 1012, 2, N'30007', 3, CAST(28.00 AS Numeric(15, 2)), CAST(19.00 AS Numeric(15, 2)), N'Pendiente')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (25, 1013, 1, N'30009', 1, CAST(120.00 AS Numeric(15, 2)), CAST(95.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (26, 1013, 2, N'30011', 2, CAST(30.00 AS Numeric(15, 2)), CAST(22.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (27, 1014, 1, N'30013', 4, CAST(16.00 AS Numeric(15, 2)), CAST(11.00 AS Numeric(15, 2)), N'Cancelado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (28, 1014, 2, N'30015', 1, CAST(350.00 AS Numeric(15, 2)), CAST(280.00 AS Numeric(15, 2)), N'Cancelado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (29, 1015, 1, N'30002', 7, CAST(8.00 AS Numeric(15, 2)), CAST(5.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (30, 1015, 2, N'30004', 3, CAST(22.00 AS Numeric(15, 2)), CAST(15.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (31, 1016, 1, N'30006', 2, CAST(35.00 AS Numeric(15, 2)), CAST(26.00 AS Numeric(15, 2)), N'Pendiente')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (32, 1016, 2, N'30008', 9, CAST(6.00 AS Numeric(15, 2)), CAST(3.00 AS Numeric(15, 2)), N'Pendiente')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (33, 1017, 1, N'30010', 5, CAST(14.00 AS Numeric(15, 2)), CAST(9.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (34, 1017, 2, N'30012', 1, CAST(45.00 AS Numeric(15, 2)), CAST(33.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (35, 1018, 1, N'30014', 4, CAST(10.00 AS Numeric(15, 2)), CAST(6.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (36, 1018, 2, N'30016', 1, CAST(190.00 AS Numeric(15, 2)), CAST(150.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (37, 1019, 1, N'30018', 3, CAST(32.00 AS Numeric(15, 2)), CAST(24.00 AS Numeric(15, 2)), N'Pendiente')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (38, 1019, 2, N'30020', 2, CAST(22.00 AS Numeric(15, 2)), CAST(16.00 AS Numeric(15, 2)), N'Pendiente')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (39, 1020, 1, N'30001', 1, CAST(25.00 AS Numeric(15, 2)), CAST(18.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (40, 1020, 2, N'30005', 5, CAST(12.00 AS Numeric(15, 2)), CAST(7.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (41, 1021, 1, N'30007', 2, CAST(28.00 AS Numeric(15, 2)), CAST(19.00 AS Numeric(15, 2)), N'Cancelado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (42, 1021, 2, N'30009', 1, CAST(120.00 AS Numeric(15, 2)), CAST(95.00 AS Numeric(15, 2)), N'Cancelado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (43, 1022, 1, N'30011', 3, CAST(30.00 AS Numeric(15, 2)), CAST(22.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (44, 1022, 2, N'30013', 6, CAST(16.00 AS Numeric(15, 2)), CAST(11.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (45, 1023, 1, N'30015', 1, CAST(350.00 AS Numeric(15, 2)), CAST(280.00 AS Numeric(15, 2)), N'Pendiente')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (46, 1023, 2, N'30017', 8, CAST(9.00 AS Numeric(15, 2)), CAST(5.00 AS Numeric(15, 2)), N'Pendiente')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (47, 1024, 1, N'30019', 4, CAST(11.00 AS Numeric(15, 2)), CAST(7.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (48, 1024, 2, N'30002', 6, CAST(8.00 AS Numeric(15, 2)), CAST(5.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (49, 1025, 1, N'30004', 3, CAST(22.00 AS Numeric(15, 2)), CAST(15.00 AS Numeric(15, 2)), N'Entregado')
+INSERT [dbo].[Detalle_Pedido] ([ID_Detalle], [ID_Pedido], [Numero_Linea], [ID_Producto_Original], [Cantidad], [Precio_Unitario], [Costo_Unitario], [Estado_Pedido]) VALUES (50, 1025, 2, N'30006', 2, CAST(35.00 AS Numeric(15, 2)), CAST(26.00 AS Numeric(15, 2)), N'Entregado')
+SET IDENTITY_INSERT [dbo].[Detalle_Pedido] OFF
+GO
+SET IDENTITY_INSERT [dbo].[Dim_Categoria] ON 
+
+INSERT [dbo].[Dim_Categoria] ([SK_Categoria], [ID_Categoria_Original], [Nombre_Categoria], [Descripcion_Categoria]) VALUES (1, 1, N'Herramientas', N'Herramientas manuales para jardinería')
+INSERT [dbo].[Dim_Categoria] ([SK_Categoria], [ID_Categoria_Original], [Nombre_Categoria], [Descripcion_Categoria]) VALUES (2, 2, N'Macetas', N'Macetas de diferentes tamaños y materiales')
+INSERT [dbo].[Dim_Categoria] ([SK_Categoria], [ID_Categoria_Original], [Nombre_Categoria], [Descripcion_Categoria]) VALUES (3, 3, N'Plantas Ornamentales', N'Plantas decorativas para interiores y exteriores')
+INSERT [dbo].[Dim_Categoria] ([SK_Categoria], [ID_Categoria_Original], [Nombre_Categoria], [Descripcion_Categoria]) VALUES (4, 4, N'Sistemas de Riego', N'Equipos y accesorios para riego')
+INSERT [dbo].[Dim_Categoria] ([SK_Categoria], [ID_Categoria_Original], [Nombre_Categoria], [Descripcion_Categoria]) VALUES (5, 5, N'Semillas', N'Semillas para cultivo de flores y hortalizas')
+INSERT [dbo].[Dim_Categoria] ([SK_Categoria], [ID_Categoria_Original], [Nombre_Categoria], [Descripcion_Categoria]) VALUES (6, 6, N'Fertilizantes', N'Productos para nutrición vegetal')
+INSERT [dbo].[Dim_Categoria] ([SK_Categoria], [ID_Categoria_Original], [Nombre_Categoria], [Descripcion_Categoria]) VALUES (7, 7, N'Decoración Jardín', N'Elementos decorativos para espacios verdes')
+INSERT [dbo].[Dim_Categoria] ([SK_Categoria], [ID_Categoria_Original], [Nombre_Categoria], [Descripcion_Categoria]) VALUES (8, 8, N'Muebles de Jardín', N'Sillas, mesas y mobiliario exterior')
+INSERT [dbo].[Dim_Categoria] ([SK_Categoria], [ID_Categoria_Original], [Nombre_Categoria], [Descripcion_Categoria]) VALUES (9, 9, N'Iluminación Exterior', N'Luces y lámparas para jardín')
+INSERT [dbo].[Dim_Categoria] ([SK_Categoria], [ID_Categoria_Original], [Nombre_Categoria], [Descripcion_Categoria]) VALUES (10, 10, N'Control de Plagas', N'Productos para eliminar insectos y plagas')
+INSERT [dbo].[Dim_Categoria] ([SK_Categoria], [ID_Categoria_Original], [Nombre_Categoria], [Descripcion_Categoria]) VALUES (11, 11, N'Tierra y Sustratos', N'Sustratos y tierras especiales para cultivo')
+INSERT [dbo].[Dim_Categoria] ([SK_Categoria], [ID_Categoria_Original], [Nombre_Categoria], [Descripcion_Categoria]) VALUES (12, 12, N'Accesorios', N'Accesorios complementarios de jardinería')
+INSERT [dbo].[Dim_Categoria] ([SK_Categoria], [ID_Categoria_Original], [Nombre_Categoria], [Descripcion_Categoria]) VALUES (13, 13, N'Invernaderos', N'Estructuras para protección de cultivos')
+INSERT [dbo].[Dim_Categoria] ([SK_Categoria], [ID_Categoria_Original], [Nombre_Categoria], [Descripcion_Categoria]) VALUES (14, 14, N'Césped Artificial', N'Rollos y materiales de césped sintético')
+INSERT [dbo].[Dim_Categoria] ([SK_Categoria], [ID_Categoria_Original], [Nombre_Categoria], [Descripcion_Categoria]) VALUES (15, 15, N'Bonsáis', N'Plantas miniatura y accesorios para bonsái')
+SET IDENTITY_INSERT [dbo].[Dim_Categoria] OFF
+GO
+SET IDENTITY_INSERT [dbo].[Dim_Cliente] ON 
+
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (1, 1001, N'Juan Perez', N'Medellin', N'Antioquia', N'Colombia', CAST(5000000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (2, 1002, N'Maria Gomez', N'Bogota', N'Cundinamarca', N'Colombia', CAST(7200000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (3, 1003, N'Carlos Ramirez', N'Cali', N'Valle del Cauca', N'Colombia', CAST(6100000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (4, 1004, N'Laura Martinez', N'Barranquilla', N'Atlantico', N'Colombia', CAST(4300000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (5, 1005, N'Andres Torres', N'Cartagena', N'Bolivar', N'Colombia', CAST(5500000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (6, 1006, N'Diana Herrera', N'Bucaramanga', N'Santander', N'Colombia', CAST(4700000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (7, 1007, N'Felipe Castro', N'Pereira', N'Risaralda', N'Colombia', CAST(3600000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (8, 1008, N'Natalia Rojas', N'Manizales', N'Caldas', N'Colombia', CAST(3200000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (9, 1009, N'Santiago Lopez', N'Ibague', N'Tolima', N'Colombia', CAST(3800000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (10, 1010, N'Camila Diaz', N'Villavicencio', N'Meta', N'Colombia', CAST(4500000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (11, 1011, N'Daniel Moreno', N'Neiva', N'Huila', N'Colombia', CAST(3900000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (12, 1012, N'Paula Jimenez', N'Armenia', N'Quindio', N'Colombia', CAST(4100000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (13, 1013, N'Sebastian Vargas', N'Monteria', N'Cordoba', N'Colombia', CAST(4800000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (14, 1014, N'Valentina Cruz', N'Sincelejo', N'Sucre', N'Colombia', CAST(3600000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (15, 1015, N'Miguel Reyes', N'Santa Marta', N'Magdalena', N'Colombia', CAST(5200000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (16, 1016, N'Juliana Ortiz', N'Pasto', N'Nariño', N'Colombia', CAST(4300000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (17, 1017, N'Kevin Rondon', N'Tunja', N'Boyaca', N'Colombia', CAST(4900000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (18, 1018, N'Sara Molina', N'Popayan', N'Cauca', N'Colombia', CAST(3100000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (19, 1019, N'Jorge Castillo', N'Riohacha', N'La Guajira', N'Colombia', CAST(2900000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (20, 1020, N'Luisa Mendoza', N'Florencia', N'Caqueta', N'Colombia', CAST(2700000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (21, 1021, N'Cristian Salazar', N'Yopal', N'Casanare', N'Colombia', CAST(3400000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (22, 1022, N'Daniela Pardo', N'Arauca', N'Arauca', N'Colombia', CAST(2800000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (23, 1023, N'Esteban Leon', N'Quibdo', N'Choco', N'Colombia', CAST(2500000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (24, 1024, N'Karen Silva', N'San Andres', N'San Andres', N'Colombia', CAST(6000000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (25, 1025, N'Oscar Gutierrez', N'Leticia', N'Amazonas', N'Colombia', CAST(3300000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (26, 1026, N'Monica Ruiz', N'Cucuta', N'Norte de Santander', N'Colombia', CAST(5100000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (27, 1027, N'Ricardo Mejia', N'Valledupar', N'Cesar', N'Colombia', CAST(4400000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (28, 1028, N'Angela Suarez', N'Girardot', N'Cundinamarca', N'Colombia', CAST(3700000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (29, 1029, N'Brayan Muñoz', N'Rionegro', N'Antioquia', N'Colombia', CAST(4600000.00 AS Numeric(15, 2)))
+INSERT [dbo].[Dim_Cliente] ([SK_Cliente], [ID_Cliente_Original], [Nombre_Cliente], [Ciudad], [Region], [Pais], [Limite_Credito]) VALUES (30, 1030, N'Tatiana Ospina', N'Envigado', N'Antioquia', N'Colombia', CAST(5300000.00 AS Numeric(15, 2)))
+SET IDENTITY_INSERT [dbo].[Dim_Cliente] OFF
+GO
+SET IDENTITY_INSERT [dbo].[Dim_Empleado] ON 
+
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (1, 2001, N'Carlos Gomez', N'Gerente Comercial', N'carlos.gomez@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (2, 2002, N'Laura Martinez', N'Ejecutivo de Ventas', N'laura.martinez@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (3, 2003, N'Andres Torres', N'Asesor Comercial', N'andres.torres@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (4, 2004, N'Diana Herrera', N'Coordinador de Ventas', N'diana.herrera@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (5, 2005, N'Felipe Castro', N'Representante de Ventas', N'felipe.castro@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (6, 2006, N'Natalia Rojas', N'Asistente Comercial', N'natalia.rojas@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (7, 2007, N'Santiago Lopez', N'Supervisor de Zona', N'santiago.lopez@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (8, 2008, N'Camila Diaz', N'Ejecutivo Senior', N'camila.diaz@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (9, 2009, N'Daniel Moreno', N'Analista Comercial', N'daniel.moreno@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (10, 2010, N'Paula Jimenez', N'Gerente Regional', N'paula.jimenez@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (11, 2011, N'Sebastian Vargas', N'Vendedor', N'sebastian.vargas@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (12, 2012, N'Valentina Cruz', N'Asesor Comercial', N'valentina.cruz@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (13, 2013, N'Miguel Reyes', N'Coordinador Regional', N'miguel.reyes@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (14, 2014, N'Juliana Ortiz', N'Ejecutivo de Cuenta', N'juliana.ortiz@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (15, 2015, N'Kevin Rondon', N'Vendedor', N'kevin.rondon@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (16, 2016, N'Sara Molina', N'Asistente de Ventas', N'sara.molina@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (17, 2017, N'Jorge Castillo', N'Representante Comercial', N'jorge.castillo@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (18, 2018, N'Luisa Mendoza', N'Supervisor Comercial', N'luisa.mendoza@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (19, 2019, N'Cristian Salazar', N'Gerente de Zona', N'cristian.salazar@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (20, 2020, N'Daniela Pardo', N'Ejecutivo Junior', N'daniela.pardo@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (21, 2021, N'Esteban Leon', N'Asesor Senior', N'esteban.leon@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (22, 2022, N'Karen Silva', N'Vendedor', N'karen.silva@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (23, 2023, N'Oscar Gutierrez', N'Coordinador Comercial', N'oscar.gutierrez@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (24, 2024, N'Monica Ruiz', N'Ejecutivo de Ventas', N'monica.ruiz@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (25, 2025, N'Ricardo Mejia', N'Supervisor Regional', N'ricardo.mejia@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (26, 2026, N'Angela Suarez', N'Asistente Comercial', N'angela.suarez@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (27, 2027, N'Brayan Muñoz', N'Representante de Ventas', N'brayan.munoz@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (28, 2028, N'Tatiana Ospina', N'Gerente Comercial', N'tatiana.ospina@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (29, 2029, N'Alejandro Parra', N'Ejecutivo de Cuenta', N'alejandro.parra@empresa.com')
+INSERT [dbo].[Dim_Empleado] ([SK_Empleado], [ID_Empleado_Original], [Nombre_Completo], [Puesto], [Email]) VALUES (30, 2030, N'Lorena Acosta', N'Analista de Ventas', N'lorena.acosta@empresa.com')
+SET IDENTITY_INSERT [dbo].[Dim_Empleado] OFF
+GO
+SET IDENTITY_INSERT [dbo].[Dim_Oficina] ON 
+
+INSERT [dbo].[Dim_Oficina] ([SK_Oficina], [ID_Oficina_Original], [Descripcion_Oficina], [Ciudad], [Pais], [Region]) VALUES (1, 1, N'BCN-ES', N'Barcelona', N'España', N'Barcelona')
+INSERT [dbo].[Dim_Oficina] ([SK_Oficina], [ID_Oficina_Original], [Descripcion_Oficina], [Ciudad], [Pais], [Region]) VALUES (2, 2, N'BOS-USA', N'Boston', N'EEUU', N'MA')
+INSERT [dbo].[Dim_Oficina] ([SK_Oficina], [ID_Oficina_Original], [Descripcion_Oficina], [Ciudad], [Pais], [Region]) VALUES (3, 3, N'LON-UK', N'Londres', N'Inglaterra', N'EMEA')
+INSERT [dbo].[Dim_Oficina] ([SK_Oficina], [ID_Oficina_Original], [Descripcion_Oficina], [Ciudad], [Pais], [Region]) VALUES (4, 4, N'MAD-ES', N'Madrid', N'España', N'Madrid')
+INSERT [dbo].[Dim_Oficina] ([SK_Oficina], [ID_Oficina_Original], [Descripcion_Oficina], [Ciudad], [Pais], [Region]) VALUES (5, 5, N'PAR-FR', N'Paris', N'Francia', N'EMEA')
+INSERT [dbo].[Dim_Oficina] ([SK_Oficina], [ID_Oficina_Original], [Descripcion_Oficina], [Ciudad], [Pais], [Region]) VALUES (6, 6, N'SFC-USA', N'San Francisco', N'EEUU', N'CA')
+INSERT [dbo].[Dim_Oficina] ([SK_Oficina], [ID_Oficina_Original], [Descripcion_Oficina], [Ciudad], [Pais], [Region]) VALUES (7, 7, N'SYD-AU', N'Sydney', N'Australia', N'APAC')
+INSERT [dbo].[Dim_Oficina] ([SK_Oficina], [ID_Oficina_Original], [Descripcion_Oficina], [Ciudad], [Pais], [Region]) VALUES (8, 8, N'TAL-ES', N'Talavera', N'España', N'Castilla-LaMancha')
+INSERT [dbo].[Dim_Oficina] ([SK_Oficina], [ID_Oficina_Original], [Descripcion_Oficina], [Ciudad], [Pais], [Region]) VALUES (9, 9, N'TOK-JP', N'Tokyo', N'Japón', N'Chiyoda-Ku')
+SET IDENTITY_INSERT [dbo].[Dim_Oficina] OFF
+GO
+SET IDENTITY_INSERT [dbo].[Dim_Producto] ON 
+
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (1, N'11679', N'Sierra de Poda 400MM', N'HiperGarden Tools', N'0,258', CAST(15.00 AS Numeric(15, 2)), CAST(14.00 AS Numeric(15, 2)), 1)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (2, N'21636', N'Pala', N'HiperGarden Tools', N'0,156', CAST(15.00 AS Numeric(15, 2)), CAST(14.00 AS Numeric(15, 2)), 1)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (3, N'22225', N'Rastrillo de Jardín', N'HiperGarden Tools', N'1,064', CAST(15.00 AS Numeric(15, 2)), CAST(12.00 AS Numeric(15, 2)), 1)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (4, N'30001', N'Tijeras de Poda Profesional', N'GardenPro', N'0,200', CAST(25.00 AS Numeric(15, 2)), CAST(18.00 AS Numeric(15, 2)), 1)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (5, N'30002', N'Maceta Plástica 20cm', N'EcoGarden', N'20cm', CAST(8.00 AS Numeric(15, 2)), CAST(5.00 AS Numeric(15, 2)), 2)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (6, N'30003', N'Maceta Cerámica Blanca', N'DecoPlant', N'25cm', CAST(18.00 AS Numeric(15, 2)), CAST(12.00 AS Numeric(15, 2)), 2)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (7, N'30004', N'Abono Orgánico 5kg', N'BioFert', N'5kg', CAST(22.00 AS Numeric(15, 2)), CAST(15.00 AS Numeric(15, 2)), 6)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (8, N'30005', N'Fertilizante Líquido Universal', N'BioFert', N'1L', CAST(12.00 AS Numeric(15, 2)), CAST(7.00 AS Numeric(15, 2)), 6)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (9, N'30006', N'Manguera Riego 15m', N'AquaGarden', N'15m', CAST(35.00 AS Numeric(15, 2)), CAST(26.00 AS Numeric(15, 2)), 4)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (10, N'30007', N'Aspersor Giratorio', N'AquaGarden', N'Standard', CAST(28.00 AS Numeric(15, 2)), CAST(19.00 AS Numeric(15, 2)), 4)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (11, N'30008', N'Guantes de Jardinería', N'GardenSafe', N'M', CAST(6.00 AS Numeric(15, 2)), CAST(3.00 AS Numeric(15, 2)), 1)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (12, N'30009', N'Carretilla Metálica', N'ToolMaster', N'80L', CAST(120.00 AS Numeric(15, 2)), CAST(95.00 AS Numeric(15, 2)), 1)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (13, N'30010', N'Semillas Césped Premium', N'GreenLife', N'500g', CAST(14.00 AS Numeric(15, 2)), CAST(9.00 AS Numeric(15, 2)), 5)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (14, N'30011', N'Pico de Jardinería', N'ToolMaster', N'1,2kg', CAST(30.00 AS Numeric(15, 2)), CAST(22.00 AS Numeric(15, 2)), 1)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (15, N'30012', N'Riego por Goteo Kit Básico', N'AquaGarden', N'10m', CAST(45.00 AS Numeric(15, 2)), CAST(33.00 AS Numeric(15, 2)), 4)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (16, N'30013', N'Sustrato Universal 10kg', N'BioFert', N'10kg', CAST(16.00 AS Numeric(15, 2)), CAST(11.00 AS Numeric(15, 2)), 11)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (17, N'30014', N'Maceta Colgante', N'DecoPlant', N'18cm', CAST(10.00 AS Numeric(15, 2)), CAST(6.00 AS Numeric(15, 2)), 2)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (18, N'30015', N'Cortacésped Eléctrico', N'PowerGarden', N'1400W', CAST(350.00 AS Numeric(15, 2)), CAST(280.00 AS Numeric(15, 2)), 1)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (19, N'30016', N'Soplador de Hojas', N'PowerGarden', N'2000W', CAST(190.00 AS Numeric(15, 2)), CAST(150.00 AS Numeric(15, 2)), 1)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (20, N'30017', N'Regadera Plástica', N'EcoGarden', N'5L', CAST(9.00 AS Numeric(15, 2)), CAST(5.00 AS Numeric(15, 2)), 12)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (21, N'30018', N'Kit Herramientas Jardín 3 Piezas', N'GardenPro', N'Set', CAST(32.00 AS Numeric(15, 2)), CAST(24.00 AS Numeric(15, 2)), 1)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (22, N'30019', N'Insecticida Natural', N'BioFert', N'500ml', CAST(11.00 AS Numeric(15, 2)), CAST(7.00 AS Numeric(15, 2)), 10)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (23, N'30020', N'Maceta Rectangular Exterior', N'DecoPlant', N'40cm', CAST(22.00 AS Numeric(15, 2)), CAST(16.00 AS Numeric(15, 2)), 2)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (24, N'AR-002', N'Lavándula Dentata', N'Murcia Seasons', N'15-20', CAST(140.00 AS Numeric(15, 2)), CAST(1.00 AS Numeric(15, 2)), 3)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (25, N'AR-003', N'Mejorana', N'Murcia Seasons', N'15-20', CAST(140.00 AS Numeric(15, 2)), CAST(1.00 AS Numeric(15, 2)), 3)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (26, N'AR-004', N'Melissa', N'Murcia Seasons', N'15-20', CAST(140.00 AS Numeric(15, 2)), CAST(1.00 AS Numeric(15, 2)), 3)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (27, N'AR-005', N'Mentha Sativa', N'Murcia Seasons', N'15-20', CAST(140.00 AS Numeric(15, 2)), CAST(1.00 AS Numeric(15, 2)), 3)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (28, N'AR-006', N'Petrosilium Hortense (Peregil)', N'Murcia Seasons', N'15-20', CAST(140.00 AS Numeric(15, 2)), CAST(1.00 AS Numeric(15, 2)), 3)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (29, N'AR-007', N'Salvia Mix', N'Murcia Seasons', N'15-20', CAST(140.00 AS Numeric(15, 2)), CAST(1.00 AS Numeric(15, 2)), 3)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (30, N'AR-008', N'Thymus Citriodra (Tomillo limón)', N'Murcia Seasons', N'15-20', CAST(140.00 AS Numeric(15, 2)), CAST(1.00 AS Numeric(15, 2)), 3)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (31, N'AR-009', N'Thymus Vulgaris', N'Murcia Seasons', N'15-20', CAST(140.00 AS Numeric(15, 2)), CAST(1.00 AS Numeric(15, 2)), 3)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (32, N'AR-010', N'Santolina Chamaecyparys', N'Murcia Seasons', N'15-20', CAST(140.00 AS Numeric(15, 2)), CAST(1.00 AS Numeric(15, 2)), 3)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (33, N'FR-1', N'Expositor Cítricos Mix', N'Frutales Talavera S.A', N'100-120', CAST(15.00 AS Numeric(15, 2)), CAST(7.00 AS Numeric(15, 2)), 3)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (34, N'FR-10', N'Limonero 2 años injerto', N'NaranjasValencianas.com', N'', CAST(15.00 AS Numeric(15, 2)), CAST(7.00 AS Numeric(15, 2)), 3)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (35, N'FR-100', N'Nectarina', N'Frutales Talavera S.A', N'8/10', CAST(50.00 AS Numeric(15, 2)), CAST(11.00 AS Numeric(15, 2)), 3)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (36, N'FR-101', N'Nogal', N'Frutales Talavera S.A', N'8/10', CAST(50.00 AS Numeric(15, 2)), CAST(13.00 AS Numeric(15, 2)), 3)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (37, N'FR-102', N'Olea-Olivos', N'Frutales Talavera S.A', N'8/10', CAST(50.00 AS Numeric(15, 2)), CAST(18.00 AS Numeric(15, 2)), 3)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (38, N'FR-103', N'Olea-Olivos', N'Frutales Talavera S.A', N'10/12', CAST(50.00 AS Numeric(15, 2)), CAST(25.00 AS Numeric(15, 2)), 3)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (39, N'FR-104', N'Olea-Olivos', N'Frutales Talavera S.A', N'12/14', CAST(50.00 AS Numeric(15, 2)), CAST(49.00 AS Numeric(15, 2)), 3)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (40, N'FR-105', N'Olea-Olivos', N'Frutales Talavera S.A', N'14/16', CAST(50.00 AS Numeric(15, 2)), CAST(70.00 AS Numeric(15, 2)), 3)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (41, N'FR-106', N'Peral', N'Frutales Talavera S.A', N'8/10', CAST(50.00 AS Numeric(15, 2)), CAST(11.00 AS Numeric(15, 2)), 3)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (42, N'FR-107', N'Peral', N'Frutales Talavera S.A', N'10/12', CAST(50.00 AS Numeric(15, 2)), CAST(22.00 AS Numeric(15, 2)), 3)
+INSERT [dbo].[Dim_Producto] ([SK_Producto], [ID_Producto_Original], [Nombre_Producto], [Proveedor], [Dimensiones], [Precio_Venta], [Precio_Proveedor], [SK_Categoria]) VALUES (43, N'FR-108', N'Peral', N'Frutales Talavera S.A', N'12/14', CAST(50.00 AS Numeric(15, 2)), CAST(32.00 AS Numeric(15, 2)), 3)
+SET IDENTITY_INSERT [dbo].[Dim_Producto] OFF
+GO
+SET IDENTITY_INSERT [dbo].[Dim_Tiempo] ON 
+
+INSERT [dbo].[Dim_Tiempo] ([SK_Tiempo], [Fecha], [Anio], [Mes], [Nombre_Mes], [Trimestre], [Dia], [Dia_Semana], [Nombre_Dia_Semana], [Es_Fin_Semana]) VALUES (2, CAST(N'2023-01-01' AS Date), 2023, 1, N'Enero', 1, 1, 1, N'Domingo', 1)
+INSERT [dbo].[Dim_Tiempo] ([SK_Tiempo], [Fecha], [Anio], [Mes], [Nombre_Mes], [Trimestre], [Dia], [Dia_Semana], [Nombre_Dia_Semana], [Es_Fin_Semana]) VALUES (3, CAST(N'2023-01-02' AS Date), 2023, 1, N'Enero', 1, 2, 2, N'Lunes', 0)
+INSERT [dbo].[Dim_Tiempo] ([SK_Tiempo], [Fecha], [Anio], [Mes], [Nombre_Mes], [Trimestre], [Dia], [Dia_Semana], [Nombre_Dia_Semana], [Es_Fin_Semana]) VALUES (4, CAST(N'2023-01-03' AS Date), 2023, 1, N'Enero', 1, 3, 3, N'Martes', 0)
+INSERT [dbo].[Dim_Tiempo] ([SK_Tiempo], [Fecha], [Anio], [Mes], [Nombre_Mes], [Trimestre], [Dia], [Dia_Semana], [Nombre_Dia_Semana], [Es_Fin_Semana]) VALUES (5, CAST(N'2023-02-01' AS Date), 2023, 2, N'Febrero', 1, 1, 3, N'Miércoles', 0)
+INSERT [dbo].[Dim_Tiempo] ([SK_Tiempo], [Fecha], [Anio], [Mes], [Nombre_Mes], [Trimestre], [Dia], [Dia_Semana], [Nombre_Dia_Semana], [Es_Fin_Semana]) VALUES (6, CAST(N'2023-03-01' AS Date), 2023, 3, N'Marzo', 1, 1, 3, N'Miércoles', 0)
+INSERT [dbo].[Dim_Tiempo] ([SK_Tiempo], [Fecha], [Anio], [Mes], [Nombre_Mes], [Trimestre], [Dia], [Dia_Semana], [Nombre_Dia_Semana], [Es_Fin_Semana]) VALUES (7, CAST(N'2024-01-01' AS Date), 2024, 1, N'Enero', 1, 1, 2, N'Lunes', 0)
+INSERT [dbo].[Dim_Tiempo] ([SK_Tiempo], [Fecha], [Anio], [Mes], [Nombre_Mes], [Trimestre], [Dia], [Dia_Semana], [Nombre_Dia_Semana], [Es_Fin_Semana]) VALUES (8, CAST(N'2024-02-01' AS Date), 2024, 2, N'Febrero', 1, 1, 4, N'Jueves', 0)
+INSERT [dbo].[Dim_Tiempo] ([SK_Tiempo], [Fecha], [Anio], [Mes], [Nombre_Mes], [Trimestre], [Dia], [Dia_Semana], [Nombre_Dia_Semana], [Es_Fin_Semana]) VALUES (9, CAST(N'2024-03-01' AS Date), 2024, 3, N'Marzo', 1, 1, 5, N'Viernes', 0)
+INSERT [dbo].[Dim_Tiempo] ([SK_Tiempo], [Fecha], [Anio], [Mes], [Nombre_Mes], [Trimestre], [Dia], [Dia_Semana], [Nombre_Dia_Semana], [Es_Fin_Semana]) VALUES (10, CAST(N'2024-06-15' AS Date), 2024, 6, N'Junio', 2, 15, 6, N'Sábado', 1)
+INSERT [dbo].[Dim_Tiempo] ([SK_Tiempo], [Fecha], [Anio], [Mes], [Nombre_Mes], [Trimestre], [Dia], [Dia_Semana], [Nombre_Dia_Semana], [Es_Fin_Semana]) VALUES (11, CAST(N'2024-06-16' AS Date), 2024, 6, N'Junio', 2, 16, 7, N'Domingo', 1)
+SET IDENTITY_INSERT [dbo].[Dim_Tiempo] OFF
+GO
+SET IDENTITY_INSERT [dbo].[Fact_Ventas] ON 
+
+INSERT [dbo].[Fact_Ventas] ([SK_Venta], [SK_Tiempo], [SK_Producto], [SK_Categoria], [SK_Cliente], [SK_Empleado], [SK_Oficina], [ID_Pedido_Original], [ID_Producto_Original], [Cantidad_Vendida], [Precio_Unitario], [Monto_Total], [Costo_Unitario], [Margen_Bruto], [Numero_Linea], [Estado_Pedido]) VALUES (5, 2, 1, 1, 1, 1, 1, 11679, N'PROD30', 30, CAST(15000.00 AS Numeric(15, 2)), CAST(450000.00 AS Numeric(15, 2)), CAST(10000.00 AS Numeric(15, 2)), CAST(150000.00 AS Numeric(15, 2)), 1, N'Entregado')
+INSERT [dbo].[Fact_Ventas] ([SK_Venta], [SK_Tiempo], [SK_Producto], [SK_Categoria], [SK_Cliente], [SK_Empleado], [SK_Oficina], [ID_Pedido_Original], [ID_Producto_Original], [Cantidad_Vendida], [Precio_Unitario], [Monto_Total], [Costo_Unitario], [Margen_Bruto], [Numero_Linea], [Estado_Pedido]) VALUES (17, 4, 1, 1, 1, 2, 1, 40001, N'11679', 5, CAST(15.00 AS Numeric(15, 2)), CAST(75.00 AS Numeric(15, 2)), CAST(14.00 AS Numeric(15, 2)), CAST(5.00 AS Numeric(15, 2)), 1, N'Entregado')
+INSERT [dbo].[Fact_Ventas] ([SK_Venta], [SK_Tiempo], [SK_Producto], [SK_Categoria], [SK_Cliente], [SK_Empleado], [SK_Oficina], [ID_Pedido_Original], [ID_Producto_Original], [Cantidad_Vendida], [Precio_Unitario], [Monto_Total], [Costo_Unitario], [Margen_Bruto], [Numero_Linea], [Estado_Pedido]) VALUES (18, 5, 2, 1, 3, 5, 2, 40002, N'21636', 3, CAST(15.00 AS Numeric(15, 2)), CAST(45.00 AS Numeric(15, 2)), CAST(14.00 AS Numeric(15, 2)), CAST(3.00 AS Numeric(15, 2)), 1, N'Entregado')
+INSERT [dbo].[Fact_Ventas] ([SK_Venta], [SK_Tiempo], [SK_Producto], [SK_Categoria], [SK_Cliente], [SK_Empleado], [SK_Oficina], [ID_Pedido_Original], [ID_Producto_Original], [Cantidad_Vendida], [Precio_Unitario], [Monto_Total], [Costo_Unitario], [Margen_Bruto], [Numero_Linea], [Estado_Pedido]) VALUES (19, 6, 3, 1, 5, 8, 3, 40003, N'22225', 2, CAST(15.00 AS Numeric(15, 2)), CAST(30.00 AS Numeric(15, 2)), CAST(12.00 AS Numeric(15, 2)), CAST(6.00 AS Numeric(15, 2)), 1, N'Entregado')
+INSERT [dbo].[Fact_Ventas] ([SK_Venta], [SK_Tiempo], [SK_Producto], [SK_Categoria], [SK_Cliente], [SK_Empleado], [SK_Oficina], [ID_Pedido_Original], [ID_Producto_Original], [Cantidad_Vendida], [Precio_Unitario], [Monto_Total], [Costo_Unitario], [Margen_Bruto], [Numero_Linea], [Estado_Pedido]) VALUES (20, 7, 4, 1, 7, 10, 4, 40004, N'30001', 1, CAST(25.00 AS Numeric(15, 2)), CAST(25.00 AS Numeric(15, 2)), CAST(18.00 AS Numeric(15, 2)), CAST(7.00 AS Numeric(15, 2)), 1, N'Entregado')
+INSERT [dbo].[Fact_Ventas] ([SK_Venta], [SK_Tiempo], [SK_Producto], [SK_Categoria], [SK_Cliente], [SK_Empleado], [SK_Oficina], [ID_Pedido_Original], [ID_Producto_Original], [Cantidad_Vendida], [Precio_Unitario], [Monto_Total], [Costo_Unitario], [Margen_Bruto], [Numero_Linea], [Estado_Pedido]) VALUES (21, 8, 5, 2, 9, 12, 5, 40005, N'30002', 4, CAST(8.00 AS Numeric(15, 2)), CAST(32.00 AS Numeric(15, 2)), CAST(5.00 AS Numeric(15, 2)), CAST(12.00 AS Numeric(15, 2)), 1, N'Entregado')
+INSERT [dbo].[Fact_Ventas] ([SK_Venta], [SK_Tiempo], [SK_Producto], [SK_Categoria], [SK_Cliente], [SK_Empleado], [SK_Oficina], [ID_Pedido_Original], [ID_Producto_Original], [Cantidad_Vendida], [Precio_Unitario], [Monto_Total], [Costo_Unitario], [Margen_Bruto], [Numero_Linea], [Estado_Pedido]) VALUES (22, 9, 6, 2, 11, 14, 6, 40006, N'30003', 2, CAST(18.00 AS Numeric(15, 2)), CAST(36.00 AS Numeric(15, 2)), CAST(12.00 AS Numeric(15, 2)), CAST(12.00 AS Numeric(15, 2)), 1, N'Entregado')
+INSERT [dbo].[Fact_Ventas] ([SK_Venta], [SK_Tiempo], [SK_Producto], [SK_Categoria], [SK_Cliente], [SK_Empleado], [SK_Oficina], [ID_Pedido_Original], [ID_Producto_Original], [Cantidad_Vendida], [Precio_Unitario], [Monto_Total], [Costo_Unitario], [Margen_Bruto], [Numero_Linea], [Estado_Pedido]) VALUES (23, 10, 7, 6, 13, 16, 7, 40007, N'30004', 3, CAST(22.00 AS Numeric(15, 2)), CAST(66.00 AS Numeric(15, 2)), CAST(15.00 AS Numeric(15, 2)), CAST(21.00 AS Numeric(15, 2)), 1, N'Entregado')
+INSERT [dbo].[Fact_Ventas] ([SK_Venta], [SK_Tiempo], [SK_Producto], [SK_Categoria], [SK_Cliente], [SK_Empleado], [SK_Oficina], [ID_Pedido_Original], [ID_Producto_Original], [Cantidad_Vendida], [Precio_Unitario], [Monto_Total], [Costo_Unitario], [Margen_Bruto], [Numero_Linea], [Estado_Pedido]) VALUES (24, 11, 8, 6, 15, 18, 8, 40008, N'30005', 5, CAST(12.00 AS Numeric(15, 2)), CAST(60.00 AS Numeric(15, 2)), CAST(7.00 AS Numeric(15, 2)), CAST(25.00 AS Numeric(15, 2)), 1, N'Entregado')
+INSERT [dbo].[Fact_Ventas] ([SK_Venta], [SK_Tiempo], [SK_Producto], [SK_Categoria], [SK_Cliente], [SK_Empleado], [SK_Oficina], [ID_Pedido_Original], [ID_Producto_Original], [Cantidad_Vendida], [Precio_Unitario], [Monto_Total], [Costo_Unitario], [Margen_Bruto], [Numero_Linea], [Estado_Pedido]) VALUES (25, 4, 9, 4, 17, 20, 9, 40009, N'30006', 1, CAST(35.00 AS Numeric(15, 2)), CAST(35.00 AS Numeric(15, 2)), CAST(26.00 AS Numeric(15, 2)), CAST(9.00 AS Numeric(15, 2)), 1, N'Entregado')
+INSERT [dbo].[Fact_Ventas] ([SK_Venta], [SK_Tiempo], [SK_Producto], [SK_Categoria], [SK_Cliente], [SK_Empleado], [SK_Oficina], [ID_Pedido_Original], [ID_Producto_Original], [Cantidad_Vendida], [Precio_Unitario], [Monto_Total], [Costo_Unitario], [Margen_Bruto], [Numero_Linea], [Estado_Pedido]) VALUES (26, 5, 10, 4, 19, 22, 1, 40010, N'30007', 2, CAST(28.00 AS Numeric(15, 2)), CAST(56.00 AS Numeric(15, 2)), CAST(19.00 AS Numeric(15, 2)), CAST(18.00 AS Numeric(15, 2)), 1, N'Entregado')
+INSERT [dbo].[Fact_Ventas] ([SK_Venta], [SK_Tiempo], [SK_Producto], [SK_Categoria], [SK_Cliente], [SK_Empleado], [SK_Oficina], [ID_Pedido_Original], [ID_Producto_Original], [Cantidad_Vendida], [Precio_Unitario], [Monto_Total], [Costo_Unitario], [Margen_Bruto], [Numero_Linea], [Estado_Pedido]) VALUES (27, 6, 11, 12, 21, 24, 2, 40011, N'30008', 6, CAST(6.00 AS Numeric(15, 2)), CAST(36.00 AS Numeric(15, 2)), CAST(3.00 AS Numeric(15, 2)), CAST(18.00 AS Numeric(15, 2)), 1, N'Entregado')
+INSERT [dbo].[Fact_Ventas] ([SK_Venta], [SK_Tiempo], [SK_Producto], [SK_Categoria], [SK_Cliente], [SK_Empleado], [SK_Oficina], [ID_Pedido_Original], [ID_Producto_Original], [Cantidad_Vendida], [Precio_Unitario], [Monto_Total], [Costo_Unitario], [Margen_Bruto], [Numero_Linea], [Estado_Pedido]) VALUES (28, 7, 12, 1, 23, 26, 3, 40012, N'30009', 1, CAST(120.00 AS Numeric(15, 2)), CAST(120.00 AS Numeric(15, 2)), CAST(95.00 AS Numeric(15, 2)), CAST(25.00 AS Numeric(15, 2)), 1, N'Entregado')
+INSERT [dbo].[Fact_Ventas] ([SK_Venta], [SK_Tiempo], [SK_Producto], [SK_Categoria], [SK_Cliente], [SK_Empleado], [SK_Oficina], [ID_Pedido_Original], [ID_Producto_Original], [Cantidad_Vendida], [Precio_Unitario], [Monto_Total], [Costo_Unitario], [Margen_Bruto], [Numero_Linea], [Estado_Pedido]) VALUES (29, 8, 13, 5, 25, 28, 4, 40013, N'30010', 4, CAST(14.00 AS Numeric(15, 2)), CAST(56.00 AS Numeric(15, 2)), CAST(9.00 AS Numeric(15, 2)), CAST(20.00 AS Numeric(15, 2)), 1, N'Entregado')
+INSERT [dbo].[Fact_Ventas] ([SK_Venta], [SK_Tiempo], [SK_Producto], [SK_Categoria], [SK_Cliente], [SK_Empleado], [SK_Oficina], [ID_Pedido_Original], [ID_Producto_Original], [Cantidad_Vendida], [Precio_Unitario], [Monto_Total], [Costo_Unitario], [Margen_Bruto], [Numero_Linea], [Estado_Pedido]) VALUES (30, 9, 14, 1, 27, 29, 5, 40014, N'30011', 2, CAST(30.00 AS Numeric(15, 2)), CAST(60.00 AS Numeric(15, 2)), CAST(22.00 AS Numeric(15, 2)), CAST(16.00 AS Numeric(15, 2)), 1, N'Entregado')
+INSERT [dbo].[Fact_Ventas] ([SK_Venta], [SK_Tiempo], [SK_Producto], [SK_Categoria], [SK_Cliente], [SK_Empleado], [SK_Oficina], [ID_Pedido_Original], [ID_Producto_Original], [Cantidad_Vendida], [Precio_Unitario], [Monto_Total], [Costo_Unitario], [Margen_Bruto], [Numero_Linea], [Estado_Pedido]) VALUES (31, 10, 15, 4, 29, 30, 6, 40015, N'30012', 3, CAST(45.00 AS Numeric(15, 2)), CAST(135.00 AS Numeric(15, 2)), CAST(33.00 AS Numeric(15, 2)), CAST(36.00 AS Numeric(15, 2)), 1, N'Entregado')
+SET IDENTITY_INSERT [dbo].[Fact_Ventas] OFF
+GO
+SET IDENTITY_INSERT [dbo].[Pagos] ON 
+
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (4, 1, CAST(N'2008-11-10T00:00:00.000' AS DateTime), N'PayPal', CAST(2000.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000001')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (5, 1, CAST(N'2008-12-10T00:00:00.000' AS DateTime), N'PayPal', CAST(2000.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000002')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (6, 3, CAST(N'2009-01-16T00:00:00.000' AS DateTime), N'PayPal', CAST(5000.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000003')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (7, 3, CAST(N'2009-02-16T00:00:00.000' AS DateTime), N'PayPal', CAST(5000.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000004')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (8, 3, CAST(N'2009-02-19T00:00:00.000' AS DateTime), N'PayPal', CAST(926.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000005')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (9, 4, CAST(N'2007-01-08T00:00:00.000' AS DateTime), N'PayPal', CAST(20000.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000006')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (10, 4, CAST(N'2007-01-08T00:00:00.000' AS DateTime), N'PayPal', CAST(20000.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000007')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (11, 4, CAST(N'2007-01-08T00:00:00.000' AS DateTime), N'PayPal', CAST(20000.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000008')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (12, 4, CAST(N'2007-01-08T00:00:00.000' AS DateTime), N'PayPal', CAST(20000.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000009')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (13, 4, CAST(N'2007-01-08T00:00:00.000' AS DateTime), N'PayPal', CAST(1849.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000010')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (14, 5, CAST(N'2006-01-18T00:00:00.000' AS DateTime), N'Transferencia', CAST(23794.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000011')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (15, 7, CAST(N'2009-01-13T00:00:00.000' AS DateTime), N'Cheque', CAST(2390.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000012')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (16, 9, CAST(N'2009-01-06T00:00:00.000' AS DateTime), N'PayPal', CAST(929.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000013')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (17, 13, CAST(N'2008-08-04T00:00:00.000' AS DateTime), N'PayPal', CAST(2246.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000014')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (18, 14, CAST(N'2008-07-15T00:00:00.000' AS DateTime), N'PayPal', CAST(4160.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000015')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (19, 15, CAST(N'2009-01-15T00:00:00.000' AS DateTime), N'PayPal', CAST(2081.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000016')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (20, 15, CAST(N'2009-02-15T00:00:00.000' AS DateTime), N'PayPal', CAST(10000.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000035')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (21, 16, CAST(N'2009-02-16T00:00:00.000' AS DateTime), N'PayPal', CAST(4399.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000017')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (22, 19, CAST(N'2009-03-06T00:00:00.000' AS DateTime), N'PayPal', CAST(232.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000018')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (23, 23, CAST(N'2009-03-26T00:00:00.000' AS DateTime), N'PayPal', CAST(272.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000019')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (24, 26, CAST(N'2008-03-18T00:00:00.000' AS DateTime), N'PayPal', CAST(18846.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000020')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (25, 27, CAST(N'2009-02-08T00:00:00.000' AS DateTime), N'PayPal', CAST(10972.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000021')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (26, 28, CAST(N'2009-01-13T00:00:00.000' AS DateTime), N'PayPal', CAST(8489.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000022')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (27, 30, CAST(N'2009-01-16T00:00:00.000' AS DateTime), N'PayPal', CAST(7863.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000024')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (28, 35, CAST(N'2007-10-06T00:00:00.000' AS DateTime), N'PayPal', CAST(3321.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000025')
+INSERT [dbo].[Pagos] ([ID_Pago], [ID_Pedido], [Fecha_Pago], [Metodo_Pago], [Monto_Pagado], [Estado_Pago], [Referencia_Transaccion]) VALUES (29, 38, CAST(N'2006-05-26T00:00:00.000' AS DateTime), N'PayPal', CAST(1171.00 AS Numeric(15, 2)), N'Aprobado', N'ak-std-000026')
+SET IDENTITY_INSERT [dbo].[Pagos] OFF
+GO
+/****** Object:  Index [UQ__Dim_Cate__7703BA5DAEA0C4A3]    Script Date: 28/02/2026 23:16:47 ******/
+ALTER TABLE [dbo].[Dim_Categoria] ADD UNIQUE NONCLUSTERED 
+(
+	[ID_Categoria_Original] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, SORT_IN_TEMPDB = OFF, IGNORE_DUP_KEY = OFF, ONLINE = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+GO
+/****** Object:  Index [UQ__Dim_Clie__3D7C46A40702874D]    Script Date: 28/02/2026 23:16:47 ******/
+ALTER TABLE [dbo].[Dim_Cliente] ADD UNIQUE NONCLUSTERED 
+(
+	[ID_Cliente_Original] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, SORT_IN_TEMPDB = OFF, IGNORE_DUP_KEY = OFF, ONLINE = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+GO
+/****** Object:  Index [UQ__Dim_Empl__A8073C3657555690]    Script Date: 28/02/2026 23:16:47 ******/
+ALTER TABLE [dbo].[Dim_Empleado] ADD UNIQUE NONCLUSTERED 
+(
+	[ID_Empleado_Original] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, SORT_IN_TEMPDB = OFF, IGNORE_DUP_KEY = OFF, ONLINE = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+GO
+/****** Object:  Index [UQ__Dim_Ofic__87445E639BE3A205]    Script Date: 28/02/2026 23:16:47 ******/
+ALTER TABLE [dbo].[Dim_Oficina] ADD UNIQUE NONCLUSTERED 
+(
+	[ID_Oficina_Original] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, SORT_IN_TEMPDB = OFF, IGNORE_DUP_KEY = OFF, ONLINE = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+GO
+SET ANSI_PADDING ON
+GO
+/****** Object:  Index [UQ__Dim_Prod__0E373B2B6C4AA02F]    Script Date: 28/02/2026 23:16:47 ******/
+ALTER TABLE [dbo].[Dim_Producto] ADD UNIQUE NONCLUSTERED 
+(
+	[ID_Producto_Original] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, SORT_IN_TEMPDB = OFF, IGNORE_DUP_KEY = OFF, ONLINE = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+GO
+/****** Object:  Index [UQ__Dim_Tiem__B30C8A5E6BDE73C9]    Script Date: 28/02/2026 23:16:47 ******/
+ALTER TABLE [dbo].[Dim_Tiempo] ADD UNIQUE NONCLUSTERED 
+(
+	[Fecha] ASC
+)WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, SORT_IN_TEMPDB = OFF, IGNORE_DUP_KEY = OFF, ONLINE = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON, OPTIMIZE_FOR_SEQUENTIAL_KEY = OFF) ON [PRIMARY]
+GO
+ALTER TABLE [dbo].[Pagos] ADD  DEFAULT (getdate()) FOR [Fecha_Pago]
+GO
+ALTER TABLE [dbo].[Dim_Producto]  WITH CHECK ADD  CONSTRAINT [FK_Producto_Categoria] FOREIGN KEY([SK_Categoria])
+REFERENCES [dbo].[Dim_Categoria] ([SK_Categoria])
+GO
+ALTER TABLE [dbo].[Dim_Producto] CHECK CONSTRAINT [FK_Producto_Categoria]
+GO
+ALTER TABLE [dbo].[Fact_Ventas]  WITH CHECK ADD FOREIGN KEY([SK_Categoria])
+REFERENCES [dbo].[Dim_Categoria] ([SK_Categoria])
+GO
+ALTER TABLE [dbo].[Fact_Ventas]  WITH CHECK ADD FOREIGN KEY([SK_Cliente])
+REFERENCES [dbo].[Dim_Cliente] ([SK_Cliente])
+GO
+ALTER TABLE [dbo].[Fact_Ventas]  WITH CHECK ADD FOREIGN KEY([SK_Empleado])
+REFERENCES [dbo].[Dim_Empleado] ([SK_Empleado])
+GO
+ALTER TABLE [dbo].[Fact_Ventas]  WITH CHECK ADD FOREIGN KEY([SK_Oficina])
+REFERENCES [dbo].[Dim_Oficina] ([SK_Oficina])
+GO
+ALTER TABLE [dbo].[Fact_Ventas]  WITH CHECK ADD FOREIGN KEY([SK_Producto])
+REFERENCES [dbo].[Dim_Producto] ([SK_Producto])
+GO
+ALTER TABLE [dbo].[Fact_Ventas]  WITH CHECK ADD FOREIGN KEY([SK_Tiempo])
+REFERENCES [dbo].[Dim_Tiempo] ([SK_Tiempo])
+GO
+/****** Object:  StoredProcedure [dbo].[SP_Cargar_DataMart_Completo]    Script Date: 28/02/2026 23:16:47 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+
+-- ----------------------------------------------------------------------------
+-- PROCEDIMIENTO MAESTRO: Cargar Todo el Data Mart
+-- ----------------------------------------------------------------------------
+CREATE PROCEDURE [dbo].[SP_Cargar_DataMart_Completo]
+AS
+BEGIN
+    SET NOCOUNT ON;
+    
+    PRINT '============================================================';
+    PRINT 'INICIO DE CARGA DEL DATA MART JARDINERÍA';
+    PRINT '============================================================';
+    PRINT '';
+    
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        
+        -- Cargar dimensiones
+        PRINT 'Cargando dimensiones...';
+        PRINT '';
+        
+        EXEC SP_Cargar_Dim_Tiempo;
+        EXEC SP_Cargar_Dim_Producto;
+        EXEC SP_Cargar_Dim_Categoria;
+        EXEC SP_Cargar_Dim_Cliente;
+        EXEC SP_Cargar_Dim_Empleado;
+        EXEC SP_Cargar_Dim_Oficina;
+        
+        PRINT '';
+        PRINT 'Cargando tabla de hechos...';
+        PRINT '';
+        
+        -- Cargar tabla de hechos
+        EXEC SP_Cargar_Fact_Ventas;
+        
+        COMMIT TRANSACTION;
+        
+        PRINT '';
+        PRINT '============================================================';
+        PRINT 'CARGA COMPLETADA EXITOSAMENTE';
+        PRINT '============================================================';
+        
+    END TRY
+    BEGIN CATCH
+        ROLLBACK TRANSACTION;
+        
+        PRINT '';
+        PRINT '============================================================';
+        PRINT 'ERROR EN LA CARGA DEL DATA MART';
+        PRINT 'Error: ' + ERROR_MESSAGE();
+        PRINT '============================================================';
+    END CATCH;
+END;
+
+GO
+/****** Object:  StoredProcedure [dbo].[SP_Cargar_Dim_Categoria]    Script Date: 28/02/2026 23:16:47 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+
+-- ----------------------------------------------------------------------------
+-- PROCEDIMIENTO: Cargar Dimensión Categoría
+-- ----------------------------------------------------------------------------
+CREATE PROCEDURE [dbo].[SP_Cargar_Dim_Categoria]
+AS
+BEGIN
+    SET NOCOUNT ON;
+    
+    TRUNCATE TABLE Dim_Categoria;
+    
+    INSERT INTO Dim_Categoria (ID_Categoria_Original, Nombre_Categoria, Descripcion_Categoria)
+    SELECT 
+        Id_Categoria,
+        Desc_Categoria,
+        descripcion_texto
+    FROM jardineria.dbo.Categoria_producto;
+    
+    PRINT 'Dimensión Categoría cargada: ' + CAST(@@ROWCOUNT AS VARCHAR(10)) + ' registros.';
+END;
+
+GO
+/****** Object:  StoredProcedure [dbo].[SP_Cargar_Dim_Cliente]    Script Date: 28/02/2026 23:16:47 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+
+-- ----------------------------------------------------------------------------
+-- PROCEDIMIENTO: Cargar Dimensión Cliente
+-- ----------------------------------------------------------------------------
+CREATE PROCEDURE [dbo].[SP_Cargar_Dim_Cliente]
+AS
+BEGIN
+    SET NOCOUNT ON;
+    
+    TRUNCATE TABLE Dim_Cliente;
+    
+    INSERT INTO Dim_Cliente (ID_Cliente_Original, Nombre_Cliente, Ciudad, Region, Pais, Limite_Credito)
+    SELECT 
+        ID_cliente,
+        nombre_cliente,
+        ciudad,
+        region,
+        pais,
+        limite_credito
+    FROM jardineria.dbo.cliente;
+    
+    PRINT 'Dimensión Cliente cargada: ' + CAST(@@ROWCOUNT AS VARCHAR(10)) + ' registros.';
+END;
+
+GO
+/****** Object:  StoredProcedure [dbo].[SP_Cargar_Dim_Empleado]    Script Date: 28/02/2026 23:16:47 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+
+-- ----------------------------------------------------------------------------
+-- PROCEDIMIENTO: Cargar Dimensión Empleado
+-- ----------------------------------------------------------------------------
+CREATE PROCEDURE [dbo].[SP_Cargar_Dim_Empleado]
+AS
+BEGIN
+    SET NOCOUNT ON;
+    
+    TRUNCATE TABLE Dim_Empleado;
+    
+    INSERT INTO Dim_Empleado (ID_Empleado_Original, Nombre_Completo, Puesto, Email)
+    SELECT 
+        ID_empleado,
+        nombre + ' ' + apellido1 + ISNULL(' ' + apellido2, ''),
+        puesto,
+        email
+    FROM jardineria.dbo.empleado;
+    
+    PRINT 'Dimensión Empleado cargada: ' + CAST(@@ROWCOUNT AS VARCHAR(10)) + ' registros.';
+END;
+
+GO
+/****** Object:  StoredProcedure [dbo].[SP_Cargar_Dim_Oficina]    Script Date: 28/02/2026 23:16:47 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+
+-- ----------------------------------------------------------------------------
+-- PROCEDIMIENTO: Cargar Dimensión Oficina
+-- ----------------------------------------------------------------------------
+CREATE PROCEDURE [dbo].[SP_Cargar_Dim_Oficina]
+AS
+BEGIN
+    SET NOCOUNT ON;
+    
+    TRUNCATE TABLE Dim_Oficina;
+    
+    INSERT INTO Dim_Oficina (ID_Oficina_Original, Descripcion_Oficina, Ciudad, Pais, Region)
+    SELECT 
+        ID_oficina,
+        Descripcion,
+        ciudad,
+        pais,
+        region
+    FROM jardineria.dbo.oficina;
+    
+    PRINT 'Dimensión Oficina cargada: ' + CAST(@@ROWCOUNT AS VARCHAR(10)) + ' registros.';
+END;
+
+GO
+/****** Object:  StoredProcedure [dbo].[SP_Cargar_Dim_Producto]    Script Date: 28/02/2026 23:16:47 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+
+-- ----------------------------------------------------------------------------
+-- PROCEDIMIENTO: Cargar Dimensión Producto
+-- ----------------------------------------------------------------------------
+CREATE PROCEDURE [dbo].[SP_Cargar_Dim_Producto]
+AS
+BEGIN
+    SET NOCOUNT ON;
+    
+    TRUNCATE TABLE Dim_Producto;
+    
+    INSERT INTO Dim_Producto (ID_Producto_Original, Nombre_Producto, Proveedor, Dimensiones, Precio_Venta, Precio_Proveedor)
+    SELECT 
+        ID_producto,
+        nombre,
+        proveedor,
+        dimensiones,
+        precio_venta,
+        precio_proveedor
+    FROM jardineria.dbo.producto;
+    
+    PRINT 'Dimensión Producto cargada: ' + CAST(@@ROWCOUNT AS VARCHAR(10)) + ' registros.';
+END;
+
+GO
+/****** Object:  StoredProcedure [dbo].[SP_Cargar_Dim_Tiempo]    Script Date: 28/02/2026 23:16:47 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+
+-- ============================================================================
+-- PASO 4: PROCEDIMIENTOS PARA CARGA DE DATOS
+-- ============================================================================
+
+-- ----------------------------------------------------------------------------
+-- PROCEDIMIENTO: Cargar Dimensión Tiempo
+-- ----------------------------------------------------------------------------
+CREATE PROCEDURE [dbo].[SP_Cargar_Dim_Tiempo]
+AS
+BEGIN
+    SET NOCOUNT ON;
+    
+    TRUNCATE TABLE Dim_Tiempo;
+    
+    -- Insertar registros de tiempo basados en las fechas de pedidos
+    INSERT INTO Dim_Tiempo (Fecha, Anio, Mes, Nombre_Mes, Trimestre, Dia, Dia_Semana, Nombre_Dia_Semana, Es_Fin_Semana)
+    SELECT DISTINCT
+        fecha_pedido AS Fecha,
+        YEAR(fecha_pedido) AS Anio,
+        MONTH(fecha_pedido) AS Mes,
+        CASE MONTH(fecha_pedido)
+            WHEN 1 THEN 'Enero'
+            WHEN 2 THEN 'Febrero'
+            WHEN 3 THEN 'Marzo'
+            WHEN 4 THEN 'Abril'
+            WHEN 5 THEN 'Mayo'
+            WHEN 6 THEN 'Junio'
+            WHEN 7 THEN 'Julio'
+            WHEN 8 THEN 'Agosto'
+            WHEN 9 THEN 'Septiembre'
+            WHEN 10 THEN 'Octubre'
+            WHEN 11 THEN 'Noviembre'
+            WHEN 12 THEN 'Diciembre'
+        END AS Nombre_Mes,
+        DATEPART(QUARTER, fecha_pedido) AS Trimestre,
+        DAY(fecha_pedido) AS Dia,
+        DATEPART(WEEKDAY, fecha_pedido) AS Dia_Semana,
+        CASE DATEPART(WEEKDAY, fecha_pedido)
+            WHEN 1 THEN 'Domingo'
+            WHEN 2 THEN 'Lunes'
+            WHEN 3 THEN 'Martes'
+            WHEN 4 THEN 'Miércoles'
+            WHEN 5 THEN 'Jueves'
+            WHEN 6 THEN 'Viernes'
+            WHEN 7 THEN 'Sábado'
+        END AS Nombre_Dia_Semana,
+        CASE 
+            WHEN DATEPART(WEEKDAY, fecha_pedido) IN (1, 7) THEN 1 
+            ELSE 0 
+        END AS Es_Fin_Semana
+    FROM jardineria.dbo.pedido
+    ORDER BY fecha_pedido;
+    
+    PRINT 'Dimensión Tiempo cargada: ' + CAST(@@ROWCOUNT AS VARCHAR(10)) + ' registros.';
+END;
+
+GO
+/****** Object:  StoredProcedure [dbo].[SP_Cargar_Fact_Ventas]    Script Date: 28/02/2026 23:16:47 ******/
+SET ANSI_NULLS ON
+GO
+SET QUOTED_IDENTIFIER ON
+GO
+
+-- ----------------------------------------------------------------------------
+-- PROCEDIMIENTO: Cargar Tabla de Hechos Ventas
+-- ----------------------------------------------------------------------------
+CREATE PROCEDURE [dbo].[SP_Cargar_Fact_Ventas]
+AS
+BEGIN
+    SET NOCOUNT ON;
+    
+    TRUNCATE TABLE Fact_Ventas;
+    
+    INSERT INTO Fact_Ventas (
+        SK_Tiempo,
+        SK_Producto,
+        SK_Categoria,
+        SK_Cliente,
+        SK_Empleado,
+        SK_Oficina,
+        ID_Pedido_Original,
+        ID_Producto_Original,
+        Cantidad_Vendida,
+        Precio_Unitario,
+        Monto_Total,
+        Costo_Unitario,
+        Margen_Bruto,
+        Numero_Linea,
+        Estado_Pedido
+    )
+    SELECT 
+        dt.SK_Tiempo,
+        dp.SK_Producto,
+        dc.SK_Categoria,
+        dcl.SK_Cliente,
+        de.SK_Empleado,
+        dof.SK_Oficina,
+        ped.ID_pedido,
+        det.ID_producto,
+        det.cantidad,
+        det.precio_unidad,
+        det.cantidad * det.precio_unidad AS Monto_Total,
+        prod.precio_proveedor,
+        (det.cantidad * det.precio_unidad) - (det.cantidad * ISNULL(prod.precio_proveedor, 0)) AS Margen_Bruto,
+        det.numero_linea,
+        ped.estado
+    FROM jardineria.dbo.detalle_pedido det
+    INNER JOIN jardineria.dbo.pedido ped ON det.ID_pedido = ped.ID_pedido
+    INNER JOIN jardineria.dbo.producto prod ON det.ID_producto = prod.ID_producto
+    INNER JOIN jardineria.dbo.Categoria_producto cat ON prod.Categoria = cat.Id_Categoria
+    INNER JOIN jardineria.dbo.cliente cli ON ped.ID_cliente = cli.ID_cliente
+    LEFT JOIN jardineria.dbo.empleado emp ON cli.ID_empleado_rep_ventas = emp.ID_empleado
+    LEFT JOIN jardineria.dbo.oficina ofi ON emp.ID_oficina = ofi.ID_oficina
+    -- Joins con dimensiones del Data Mart
+    INNER JOIN Dim_Tiempo dt ON dt.Fecha = ped.fecha_pedido
+    INNER JOIN Dim_Producto dp ON dp.ID_Producto_Original = det.ID_producto
+    INNER JOIN Dim_Categoria dc ON dc.ID_Categoria_Original = cat.Id_Categoria
+    INNER JOIN Dim_Cliente dcl ON dcl.ID_Cliente_Original = cli.ID_cliente
+    LEFT JOIN Dim_Empleado de ON de.ID_Empleado_Original = emp.ID_empleado
+    LEFT JOIN Dim_Oficina dof ON dof.ID_Oficina_Original = ofi.ID_oficina;
+    
+    PRINT 'Tabla de Hechos Ventas cargada: ' + CAST(@@ROWCOUNT AS VARCHAR(10)) + ' registros.';
+END;
+
+GO
